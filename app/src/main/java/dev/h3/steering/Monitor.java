@@ -31,7 +31,7 @@ public abstract class Monitor extends Service implements ServiceConnection {
     load(this);
     record(
         this,
-        "1.8.4 • запуск " + Panel.startup + " мс, при смене режима в P "
+        "1.9.0-beta.1 • запуск " + Panel.startup + " мс, при смене режима в P "
             + Panel.open
             + " мс, поиск "
             + Panel.first
@@ -48,7 +48,7 @@ public abstract class Monitor extends Service implements ServiceConnection {
         74,
         new Notification.Builder(this)
             .setSmallIcon(getApplicationInfo().icon)
-            .setContentTitle("H3 Steering Park")
+            .setContentTitle("H3 Steering Park Beta")
             .setContentText("Наблюдение включено")
             .setContentIntent(show)
             .setOngoing(true)
@@ -116,7 +116,8 @@ public abstract class Monitor extends Service implements ServiceConnection {
     sample = null;
     cancel();
     release();
-    state = "Связь с GWM потеряна";
+    outcome = state = "Связь с GWM потеряна";
+    record(this, state);
     ui.removeCallbacks(reconnect);
     ui.postDelayed(reconnect, Panel.retry);
   }
@@ -160,22 +161,27 @@ public abstract class Monitor extends Service implements ServiceConnection {
       gate.clock(t, SystemClock.uptimeMillis());
       if (remote != b || done) return;
       if (t - start > 500) throw new IllegalArgumentException("Задержка ответа GWM");
-      Reading r = new Reading(a, t);
+      Reading r = new Reading(a, start);
       if (!r.valid()) throw new IllegalArgumentException("Некорректные данные GWM");
       int want = target(this);
       String message = gate.sample(t, r.mode, r.wheel, want, r.speed, r.angle, r.gear);
+      long until = gate.deadline;
+      int resets = gate.angleResets;
       int delay = gate.delay(request != null || message.equals("OPEN"), r.speed);
       ui.post(
           () -> {
             if (done || remote != b || !enabled(this)) return;
             Reading old = sample;
             sample = r;
+            angleResets = resets;
+            if (retryPending(this, r)) return;
+            deadline = until;
             if (request != null) {
               advance(this, r);
               return;
             }
             if (message.equals("OPEN")) {
-              if (request == null && target(this) == want && r.safe()) begin(this, r, want);
+              begin(this, r, want, false);
             } else if (request == null) {
               if (!message.equals(state)
                   || old == null
@@ -190,6 +196,7 @@ public abstract class Monitor extends Service implements ServiceConnection {
       ui.post(
           () -> {
             if (done || remote != b) return;
+            if (request != null || retry != null) finishJob(this, "Отмена • нет данных");
             cancel();
             sample = null;
             state = "Нет данных GWM";

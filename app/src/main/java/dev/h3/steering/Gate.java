@@ -20,10 +20,13 @@ class Gate {
   // Arm only after a non-P sample. A speed fluctuation in P is not a new arrival.
   boolean arriving;
   long last = -1, from = -1;
-  double angle;
+  final Guard.Angle angle = new Guard.Angle();
+  long deadline;
+  int angleResets;
 
   void gap() {
     from = -1;
+    deadline = 0;
     initial = -1;
   }
 
@@ -55,7 +58,6 @@ class Gate {
     }
     if (mode >= 0 && m != mode) {
       pending = true;
-      starting = false;
       gap();
     }
     if (want != target) gap();
@@ -73,11 +75,14 @@ class Gate {
     boolean justParked = arriving;
     arriving = false;
     if (!starting && !justParked && !pending) return "В P • жду смену режима";
-    if (from < 0 || angle != a || initial != wheel) {
+    boolean moved = from >= 0 && !angle.include(a);
+    if (moved) angleResets++;
+    if (from < 0 || moved || initial != wheel) {
       from = t;
-      angle = a;
+      angle.start(a);
       initial = wheel;
     }
+    deadline = from + (starting ? Panel.startup : Panel.open);
     if (starting && t - from < Panel.startup) return "Запуск • жду стабильных данных в P";
     if (!starting && !justParked && t - from < Panel.open) return "В P • проверяю остановку и положение руля";
     starting = false;

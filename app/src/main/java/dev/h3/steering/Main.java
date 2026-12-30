@@ -6,12 +6,22 @@ import android.os.*;
 import java.util.*;
 
 public class Main extends Activity {
-  static final String[] titles = {"Комфорт", "Спорт", "Лёгкий"};
+  static final String[] titles = Menu.titles;
   static volatile String state = "Подключение к GWM";
   static volatile boolean connected;
   static volatile Selection helper;
   static volatile Reading sample;
   static volatile Job request;
+
+  static Guard.Retry retry;
+  static long deadline;
+  static int checks, clicks, confirmed, angleResets;
+  static String outcome = "Проверок пока нет";
+  static String buttonId = "—";
+
+  static boolean auto(Context c) {
+    return prefs(c).getBoolean("auto", false);
+  }
 
   static long now() {
     return SystemClock.elapsedRealtime();
@@ -50,7 +60,7 @@ public class Main extends Activity {
   static class Reading {
     final int mode, wheel, gear;
     final double speed, angle;
-    final long time;
+    final long time, received;
 
     Reading(String[] a, long t) {
       mode = Integer.parseInt(a[0]);
@@ -59,6 +69,7 @@ public class Main extends Activity {
       angle = Double.parseDouble(a[3]);
       gear = Integer.parseInt(a[4]);
       time = t;
+      received = now();
     }
 
     boolean valid() {
@@ -85,7 +96,7 @@ public class Main extends Activity {
           + (gear == 3 ? "P" : gear)
           + "   /   "
           + speed
-          + " км/ч";
+          + " км/ч   /   " + angle + "°";
     }
   }
 
@@ -104,6 +115,7 @@ public class Main extends Activity {
     boolean matches(Context c) {
       Reading r = sample;
       return request == this
+          && auto(c)
           && enabled(c)
           && connected
           && target(c) == want
@@ -121,32 +133,71 @@ public class Main extends Activity {
     }
 
     String reason = "нет свежего ответа GWM";
-    boolean waited;
+    boolean waited, leaveOpen;
   }
 
   static void cancel() {
     request = null;
+    retry = null;
+    deadline = 0;
   }
 
   static void finishJob(Context c, String msg) {
     cancel();
-    state = msg;
+    outcome = state = msg;
     record(c, msg);
   }
 
-  static void begin(Context c, Reading r, int want) {
-    if (helper == null) {
-      finishJob(c, "Включите службу автовыбора");
+  static void begin(Context c, Reading r, int want, boolean second) {
+    deadline = 0;
+    if (!second) checks++;
+    if (!auto(c)) {
+      finishJob(c, "Только наблюдение • нужен «" + titles[want] + "»");
       return;
     }
-    request = new Job(r, want);
-    state = "Выбираю «" + titles[want] + "»";
-    record(c, state);
-    try {
-      helper.launch(request);
-    } catch (RuntimeException e) {
-      finishJob(c, "Не удалось открыть меню GWM");
+    if (!enabled(c) || !connected || !r.safe() || target(c) != want || r.wheel == want) {
+      finishJob(c, "Пропуск • изменились условия или устарели данные");
+      return;
     }
+    String reason = "Служба автовыбора недоступна";
+    if (helper != null) {
+      try {
+        if (helper.stableActive()) {
+          finishJob(c, "Отключите службу автовыбора 1.8.4");
+          return;
+        }
+        if (helper.available() && r.safe()) {
+          request = new Job(r, want);
+          state = "Выбираю «" + titles[want] + "»";
+          record(c, state);
+          helper.launch(request);
+          return;
+        }
+        reason = "Другое окно • нужен главный экран или GWM";
+      } catch (RuntimeException e) {
+        reason = "Не удалось открыть меню GWM";
+      }
+    }
+    finishJob(c, reason + (second ? " • пропуск" : " • повтор через 3 с"));
+    if (!second) {
+      retry = new Guard.Retry(now(), r.mode, r.wheel, want, r.angle);
+      deadline = retry.since + 3000;
+    }
+  }
+
+  static boolean retryPending(Context c, Reading r) {
+    Guard.Retry q = retry;
+    if (q == null) return false;
+    if (!auto(c) || !r.safe() ||
+        !q.allowed(now(), r.mode, r.wheel, target(c), r.angle, r.gear, r.speed)) {
+      finishJob(c, "Повтор отменён • данные или условия изменились");
+      return false;
+    }
+    if (r.time >= q.since + 3000) {
+      retry = null;
+      begin(c, r, q.want, true);
+    }
+    return true;
   }
 
   static void advance(Context c, Reading r) {
@@ -157,7 +208,8 @@ public class Main extends Activity {
       return;
     }
     if (j.clicked > 0 && r.time > j.clicked && r.wheel == j.want && j.valid(c)) {
-      helper.back(j);
+      confirmed++;
+      if (!j.leaveOpen) helper.back(j);
       finishJob(c, "Подтверждено • " + titles[j.want]);
     }
   }

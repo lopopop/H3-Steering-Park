@@ -1,13 +1,13 @@
 plugins { id 'com.android.application' version '8.5.2' }
 android {
-    namespace 'dev.h3.steering.park'
+    namespace 'dev.h3.steering.park.beta'
     compileSdk 34
     defaultConfig {
-        applicationId 'dev.h3.steering.park'
+        applicationId 'dev.h3.steering.park.beta'
         minSdk 21
         targetSdk 25
-        versionCode 22
-        versionName '1.8.4'
+        versionCode 23
+        versionName '1.9.0-beta.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8

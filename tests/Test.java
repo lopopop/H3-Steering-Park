@@ -48,8 +48,8 @@ class Test {
     System.out.println("Startup and resume checks passed");
     Gate parked = new Gate();
     check(!run(parked, 0, 1, 0, 3, 0, 0));
-    for (int t = 500; t < 9000; t += 500) check(!run(parked, t, 2, 0, 3, 0, t >= 3000 ? 5 : 0));
-    check(run(parked, 9000, 2, 0, 3, 0, 5));
+    for (int t = 500; t < 23000; t += 500) check(!run(parked, t, 2, 0, 3, 0, t >= 3000 ? 5 : 0));
+    check(run(parked, 23000, 2, 0, 3, 0, 5));
     // No drive mode changes. Initial P and speed jitter must not trigger.
     Gate cycle = new Gate();
     check(!run(cycle, 0, 1, 0, 3, 0, 0));
@@ -66,6 +66,23 @@ class Test {
     check("Усилие уже совпадает".equals(cycle.sample(20500, 1, 2, 2, 0, 0, 3)));
     check(!run(cycle, 21000, 1, 0, 3, 0, 0));
     System.out.println("Parking cycles passed");
+    new MenuTest().run();
+    Gate noise = new Gate();
+    for (int t = 0; t < 20000; t += 500)
+      check(!run(noise, t, 1, 0, 3, 0, (t / 500 % 2) * 0.1));
+    check(run(noise, 20000, 1, 0, 3, 0, 0));
+    Gate drift = new Gate();
+    for (int t = 0; t < 60000; t += 500)
+      check(!run(drift, t, 1, 0, 3, 0, t * 0.0001));
+    check(drift.angleResets > 0);
+    Guard.Retry q = new Guard.Retry(0, 1, 0, 2, 0);
+    check(q.allowed(3000, 1, 0, 2, 0, 3, 0));
+    check(!q.allowed(5001, 1, 0, 2, 0, 3, 0));
+    check(!q.allowed(3000, 1, 0, 2, 0, 4, 0));
+    check(!q.allowed(3000, 1, 0, 2, 0, 3, 1));
+    check(!q.allowed(3000, 2, 0, 2, 0, 3, 0));
+    check(!q.allowed(3000, 1, 0, 2, 0.1, 3, 0));
+    System.out.println("Noise, drift and retry checks passed");
     int n = 0;
     for (int sec = 3; sec <= 20; sec++)
       for (int step = 250; step <= 500; step += 50)

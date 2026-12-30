@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="com.gwm.android.adapter.permission.GET_DATA"/>
-    <application android:icon="@mipmap/launcher" android:allowBackup="false" android:label="H3 Steering Park" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:icon="@mipmap/launcher" android:allowBackup="false" android:label="H3 Steering Park Beta" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:exported="true" android:name="dev.h3.steering.Main">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -11,7 +11,7 @@
             </intent-filter>
         </activity>
         <service android:exported="false" android:name="dev.h3.steering.Main$Watch"/>
-        <service android:exported="true" android:label="H3 Steering Park • Автовыбор" android:name="dev.h3.steering.Main$ReturnService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+        <service android:exported="true" android:label="H3 Steering Park Beta • Автовыбор" android:name="dev.h3.steering.Main$ReturnService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService"/>
             </intent-filter>

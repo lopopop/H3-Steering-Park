@@ -106,7 +106,7 @@ final class Dashboard implements Runnable {
     logo.setImageResource(c.getApplicationInfo().icon);
     header.addView(logo, dp(44), dp(44));
     TextView title =
-        label(wide ? "H3   /   STEERING PARK" : "H3 Steering Park", wide ? 21 : 17, WHITE);
+        label(wide ? "H3   /   STEERING PARK   BETA" : "H3 Park Beta", wide ? 21 : 17, WHITE);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
     link = label("", 14, GRAY);
@@ -164,6 +164,8 @@ final class Dashboard implements Runnable {
             GRAY));
     LinearLayout controls = card(a, "УПРАВЛЕНИЕ");
     toggle(controls, "Наблюдение", "enabled", true);
+    toggle(controls, "Автовыбор через меню GWM", "auto", false);
+    controls.addView(label("Для автовыбора отключите службу 1.8.4. Оставьте открытым главный экран, бету или GWM.", 15, GRAY));
     toggle(controls, "Автозапуск после загрузки", "boot", false);
     LinearLayout status = card(b, "СОСТОЯНИЕ");
     live = label("", 21, WHITE);
@@ -187,11 +189,15 @@ final class Dashboard implements Runnable {
             false,
             v -> {
               Reading r = sample;
-              if (request != null
+              if (!auto(c)) {
+                toast("Только наблюдение • меню отключено");
+                return;
+              }
+              if (request != null || retry != null || !enabled(c) || !connected
                   || r == null
                   || r.gear != 3
                   || r.speed != 0
-                  || now() - r.time > 1250) {
+                  || !r.safe()) {
                 toast("Нужны свежие данные, P и 0 км/ч");
                 return;
               }
@@ -210,6 +216,11 @@ final class Dashboard implements Runnable {
     s.setOnCheckedChangeListener(
         (v, on) -> {
           p.edit().putBoolean(key, on).apply();
+          if (key.equals("auto")) {
+            cancel();
+            record(c, on ? "Автовыбор разрешён" : "Только наблюдение");
+            update();
+          }
           if (key.equals("enabled")) {
             Intent intent = new Intent(c, Watch.class);
             if (on) c.startService(intent);
@@ -292,8 +303,14 @@ final class Dashboard implements Runnable {
     } catch (Exception e) {
       adapter = "недоступен";
     }
+    String center;
+    try {
+      center = c.getPackageManager().getPackageInfo(Selection.PK, 0).versionName;
+    } catch (Exception e) {
+      center = "недоступно";
+    }
     String report =
-        "H3 Steering Park   1.8.4\n"
+        "H3 Steering Park   1.9.0-beta.1\n"
             + c.getPackageName()
             + "\n"
             + ((c.getApplicationInfo().flags & 129) != 0 ? "Системное" : "Пользовательское")
@@ -308,7 +325,7 @@ final class Dashboard implements Runnable {
             + "\n"
             + Build.VERSION.INCREMENTAL
             + "\nGWM   "
-            + adapter;
+            + adapter + "\nМеню GWM   " + center;
     right.addView(label(report, 16, WHITE));
     add(
         right,
@@ -367,13 +384,15 @@ final class Dashboard implements Runnable {
     String signal = !enabled(c) ? "Пауза" : connected && fresh ? "GWM подключён" : "Нет данных";
     link.setText(signal);
     link.setTextColor(connected && fresh && enabled(c) ? GREEN : GRAY);
-    String service = helper == null ? "Автовыбор отключён" : "Автовыбор включён";
+    String service = !auto(c) ? "Только наблюдение" : helper == null ? "Автовыбор отключён" : "Автовыбор включён";
     String data = fresh ? r.summary() : "Жду данные автомобиля";
+    long left = Math.max(0, deadline - now());
+    String countdown = fresh && left > 0 ? " • " + ((left + 999) / 1000) + " с" : "";
     if (live != null) {
-      live.setText(enabled(c) ? state : "Наблюдение остановлено");
+      live.setText(enabled(c) ? state + countdown : "Наблюдение остановлено");
       values.setText(enabled(c) ? data : "Включите наблюдение для чтения GWM");
       assist.setText(service);
-      assist.setTextColor(helper == null ? ORANGE : GREEN);
+      assist.setTextColor(!auto(c) || helper == null ? ORANGE : GREEN);
     }
     if (detail != null)
       detail.setText(
@@ -382,6 +401,12 @@ final class Dashboard implements Runnable {
               + service
               + "\n"
               + data
+              + "\nЦель • " + titles[target(c)] + "\n" + state + countdown
+              + "\nПоследний результат • " + outcome
+              + "\nРасхождений / нажатий / подтверждений   " + checks + " / " + clicks + " / " + confirmed
+              + "\nСбросов по углу   " + angleResets
+              + "\nID кнопки   " + buttonId
+              + "\nОтвет GWM   " + (r == null ? "—" : (r.received - r.time) + " мс")
               + "\nПоследнее чтение   "
               + (r == null ? "—" : (now() - r.time) / 1000 + " с назад")
               + "\n"
